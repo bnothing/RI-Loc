@@ -47,7 +47,7 @@ blue triangle denotes the ground-truth location.
 ## Code Release
 
 This repository currently serves as the project page for the paper. After
-acceptance, we plan to release:
+acceptance, we plan to release before 2027.01:
 
 - Training and evaluation code
 - Pretrained model checkpoints
