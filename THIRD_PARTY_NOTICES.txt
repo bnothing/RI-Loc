@@ -1,0 +1,21 @@
+This release includes or uses the following upstream projects:
+
+DINOv2: model/DINOv2/
+https://github.com/facebookresearch/dinov2
+Original copyright and license headers are retained in the copied sources.
+
+Swin Transformer: model/swin_transformer.py
+https://github.com/microsoft/Swin-Transformer
+Original Microsoft copyright and MIT license header is retained.
+
+LoFTR-style positional encoding and attention: att_layers/
+https://github.com/zju3dv/LoFTR
+See the references and comments retained in these source files.
+
+MMCV: dependency providing MultiScaleDeformableAttention and FFN
+https://github.com/open-mmlab/mmcv
+
+timm: dependency providing Swin utility layers
+https://github.com/huggingface/pytorch-image-models
+
+Model weights and dataset files are not bundled with this source release.
