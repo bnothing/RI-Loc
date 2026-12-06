@@ -44,19 +44,19 @@ class CV_Match_Slice_Emb_Ori(nn.Module):
 
         self.ori_decoder = OrientationDecoder(feat_sz=bev_size, in_chans=self.feat_ebd_dim, amp=amp)
 
-    def forward(self, query_features, reference_features, depthmaps, slice_ind,
+    def forward(self, query_features, reference_features, slice_ind,
                 is_rotate=True, orientation=None):
-        return self.localizaiton(query_features, reference_features, depthmaps,
-                                 slice_ind, is_rotate, orientation)
+        return self.localizaiton(query_features, reference_features, slice_ind,
+                                 is_rotate, orientation)
 
 
     @torch.no_grad()
-    def localizaiton(self, query_features, reference_features, depthmaps, slice_ind,
+    def localizaiton(self, query_features, reference_features, slice_ind,
                     is_rotate=True, orientation=None):
-        """Localize one panorama from its slices without ground-truth position.
+        """Localize one panorama using image features and slice viewing coordinates.
 
-        Depth is used only for validity filtering (0 < depth < 180 in the
-        original depth encoding). No GT-projected satellite bounds are used.
+        Every match with finite viewing/satellite coordinates forms a valid ray.
+        No depth or ground-truth position is required.
         With is_rotate=False, orientation is an optional known heading prior;
         identity is used for north-aligned inputs when it is omitted.
         """
@@ -66,8 +66,8 @@ class CV_Match_Slice_Emb_Ori(nn.Module):
         device = query_features.device
         if b < 2 or b % 2:
             raise ValueError("Use an even number of slices (at least two) per panorama.")
-        if reference_features.shape[0] != b or depthmaps.shape[0] != b or slice_ind.shape[0] != b:
-            raise ValueError("Feature, depth and slice-coordinate batches must agree.")
+        if reference_features.shape[0] != b or slice_ind.shape[0] != b:
+            raise ValueError("Feature and slice-coordinate batches must agree.")
 
         with autocast(enabled=self.amp):
             yy, xx = torch.meshgrid(
@@ -75,7 +75,6 @@ class CV_Match_Slice_Emb_Ori(nn.Module):
                 torch.linspace(-1 + 1 / ws, 1 - 1 / ws, ws, device=device),
                 indexing='ij')
             grid = torch.stack((xx, yy), dim=-1).unsqueeze(0).expand(b, -1, -1, -1)
-            dp_val = F.grid_sample(depthmaps.float(), grid, align_corners=False).reshape(b, -1)
             slice_coor = F.grid_sample(slice_ind.float(), grid, mode='nearest', align_corners=True)
             slice_coor = slice_coor.permute(0, 2, 3, 1).contiguous()
             grd_feat = F.normalize(self.grd_proj(query_features, slice_coor), dim=1)
@@ -94,8 +93,7 @@ class CV_Match_Slice_Emb_Ori(nn.Module):
         slice_coor = slice_coor.reshape(b, -1, 2).float()
         sin_cos = F.normalize(sin_cos.float(), dim=1, eps=1e-8)
         yaw_center = torch.rad2deg(torch.atan2(sin_cos[:, 0], sin_cos[:, 1])).median()
-        valid_mask = (torch.isfinite(dp_val) & (dp_val > 0) & ~self.invalid_depth(dp_val)
-                      & torch.isfinite(slice_coor).all(dim=-1)
+        valid_mask = (torch.isfinite(slice_coor).all(dim=-1)
                       & torch.isfinite(sat_coor).all(dim=-1))
         valid_count = valid_mask.sum().float()
         zero = valid_count.new_zeros(())
@@ -251,10 +249,5 @@ class CV_Match_Slice_Emb_Ori(nn.Module):
         }
 
         return cam_loc, in_msk, in_loc_coor, pano_xy, ray_stats, loc_coor, pano_xy_all
-
-
-    def invalid_depth(self, dpval):
-        return dpval >= 180
-
 
 

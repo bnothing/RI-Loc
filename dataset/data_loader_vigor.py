@@ -5,7 +5,6 @@ import math
 import cv2
 import numpy as np
 import torch
-import torch.nn.functional as F
 from torch.utils.data import Dataset
 
 from utils import utils as utl
@@ -33,7 +32,7 @@ def image_to_tensor(image, size):
 class VIGORLocation(Dataset):
     """One dataset item contains all slices of one panorama, plus evaluation GT.
 
-    Uses precomputed mono_depth/*.npy, slice_ind.npy and orientation_rand.txt.
+    Uses precomputed slice_ind.npy and orientation_rand.txt; no depth files.
     The latter specifies the fixed synthetic test yaw, not an inferred heading.
     Camera positions/orientations returned here are used only by evaluate.py.
     """
@@ -118,14 +117,9 @@ class VIGORLocation(Dataset):
         pano = self.read_rgb(self.root / city / 'panorama' / p_name)
         if pano.shape[:2] != (1024, 2048):
             pano = cv2.resize(pano, (2048, 1024))
-        depth_path = self.root / city / 'mono_depth' / (Path(p_name).stem + '.npy')
-        depth_array = np.load(depth_path).astype(np.float32)
-        if depth_array.ndim != 2:
-            raise ValueError(f'Expected a 2D panorama depth map: {depth_path}')
-        depth = torch.from_numpy(depth_array).unsqueeze(0)
         yaw_deg = o_rand * self.rotation_range
 
-        slice_imgs, sat_imgs, depthmaps, cam_xy = [], [], [], []
+        slice_imgs, sat_imgs, cam_xy = [], [], []
         for i in range(self.slice_num):
             heading = 180 - i * 360 / self.slice_num
             sat_img = utl.rotate_image(sat, -heading)
@@ -134,9 +128,6 @@ class VIGORLocation(Dataset):
             image = cv2.remap(rolled, self.ind_mtx_raw[..., 0], self.ind_mtx_raw[..., 1],
                               interpolation=cv2.INTER_LINEAR)
             slice_imgs.append(image_to_tensor(image, (self.img_size_pano, self.img_size_pano)))
-            rolled_depth = torch.roll(depth, int(round((heading - yaw_deg) / 360 * depth.shape[2])), dims=2)
-            depthmaps.append(F.grid_sample(rolled_depth.unsqueeze(0), self.ind_mtx.unsqueeze(0),
-                                           mode='nearest', align_corners=True).squeeze(0))
             # Ground truth follows the same crop/rotation/resize as the satellite input.
             cx, cy = utl.rotate_point(sat_w / 2 - dx, sat_h / 2 + dy,
                                       sat_w / 2, sat_h / 2, -heading)
@@ -147,7 +138,6 @@ class VIGORLocation(Dataset):
         orientation = torch.tensor([[math.cos(yaw), -math.sin(yaw)],
                                     [math.sin(yaw), math.cos(yaw)]], dtype=torch.float32)
         return (city, pano_id, torch.stack(slice_imgs), torch.stack(sat_imgs),
-                torch.stack(depthmaps),
                 self.ind_mtx.permute(2, 0, 1).unsqueeze(0).expand(self.slice_num, -1, -1, -1).contiguous(),
                 torch.full((self.slice_num,), p2m, dtype=torch.float32),
                 torch.tensor(cam_xy, dtype=torch.float32),

@@ -49,11 +49,12 @@ The directory layout follows the research project: `model/`, `dataset/`,
 `att_layers/` and `utils/`. `evaluate.py` is the evaluation entry point and calls
 `CV_Match_Slice_Emb_Ori.localizaiton()`.
 
-The localization call receives features, depth and slice coordinates, with no
-ground-truth position or yaw. Valid rays use finite raw depth in `(0, 180)`.
-Ground truth is used afterwards to compute errors. This differs from the research
-evaluation path, which additionally masked GT-projected points outside the
-satellite image. Scores must be re-evaluated under this GT-free mask policy;
+The localization call receives image features and slice coordinates. Inference
+does not require depth maps or ground-truth position/yaw. All matches with finite
+viewing and satellite coordinates form valid rays. Ground truth is used afterwards
+to compute errors. This differs from the research evaluation path, which used
+depth filtering and GT-projected satellite bounds. Scores must be re-evaluated
+under this depth-free, GT-free mask policy;
 they should not be assumed identical to earlier experiments.
 
 ## Environment
@@ -91,7 +92,6 @@ VIGOR/
   slice_file/<city>/orientation_rand.txt
   <city>/panorama/<panorama filename>
   <city>/satellite/<satellite filename>
-  <city>/mono_depth/<panorama stem>.npy
 ```
 
 ## Weights

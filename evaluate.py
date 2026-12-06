@@ -163,13 +163,12 @@ def evaluate(args):
                          'pred_x', 'pred_y', 'gt_x', 'gt_y', 'pred_yaw_deg', 'gt_yaw_deg',
                          'yaw_error_deg', 'status'])
         for index, batch in enumerate(loader, 1):
-            cities, ids, query, reference, depth, slice_ind, p2m, gt_positions, _, gt_yaw, _ = batch
+            cities, ids, query, reference, slice_ind, p2m, gt_positions, _, gt_yaw, _ = batch
             query = query.squeeze(0).to(device)
             reference = reference.squeeze(0).to(device)
-            depth = depth.squeeze(0).to(device)
             slice_ind = slice_ind.squeeze(0).to(device)
             # GT position, yaw and metric scale are deliberately absent from this call.
-            output = model.localizaiton(extract(query), extract(reference), depth,
+            output = model.localizaiton(extract(query), extract(reference),
                                         slice_ind, is_rotate=args.rotate)
             predicted = output['pd_cam_loc'].detach().cpu()
             gt = gt_positions[0, args.slice_num // 2]
@@ -198,7 +197,7 @@ def evaluate(args):
     summary = summarize_errors(errors, yaw_errors)
     summary['elapsed_seconds'] = time.perf_counter() - start
     summary['config'] = vars(args)
-    summary['valid_mask_policy'] = 'Finite depth in (0,180); no GT-projected bounds.'
+    summary['valid_mask_policy'] = 'Finite viewing and matched satellite coordinates; no depth or GT-projected bounds.'
     summary['coverage_angle_bin_size_deg'] = 2.
     summary_path = output_dir / 'summary.json'
     with summary_path.open('w', encoding='utf-8') as f:

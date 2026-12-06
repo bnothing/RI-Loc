@@ -55,40 +55,51 @@ def write_fixture(root, position=(0, 0)):
     coords[..., 0] = np.linspace(768, 1280, 4)[None, :]
     coords[..., 1] = np.linspace(384, 640, 4)[:, None]
     np.save(root / 'slice_file' / 'slice_ind.npy', coords)
-    for directory in ('panorama', 'satellite', 'mono_depth'):
+    for directory in ('panorama', 'satellite'):
         (root / city / directory).mkdir(parents=True)
     cv2.imwrite(str(root / city / 'panorama/pano.jpg'), np.full((1024, 2048, 3), 127, np.uint8))
     cv2.imwrite(str(root / city / 'satellite/sat.png'), np.full((640, 640, 3), 127, np.uint8))
-    np.save(root / city / 'mono_depth/pano.npy', np.full((256, 512), 10, np.float32))
 
 
 class InferenceTests(unittest.TestCase):
-    def test_mask_uses_depth_without_gt_or_invalid_fallback(self):
-        self.assertNotIn('positions', inspect.signature(CV_Match_Slice_Emb_Ori.localizaiton).parameters)
+    def test_mask_uses_finite_coordinates_without_depth_or_gt(self):
+        parameters = inspect.signature(CV_Match_Slice_Emb_Ori.localizaiton).parameters
+        self.assertNotIn('positions', parameters)
+        self.assertNotIn('depthmaps', parameters)
+        self.assertNotIn('dp_val', inspect.getsource(CV_Match_Slice_Emb_Ori.localizaiton))
         self.assertNotIn('gt_sat_coor', inspect.getsource(CV_Match_Slice_Emb_Ori.localizaiton))
         model = small_model()
         query = torch.randn(2, 3, 2, 2)
-        depth = torch.tensor([[[[0., 10.], [180., 200.]]]]).expand(2, -1, -1, -1)
         slice_ind = torch.zeros(2, 2, 2, 2)
         zero = torch.tensor(0.)
-        stats = dict(inlier_ratio=torch.tensor(1.), valid_ray_num=torch.tensor(2.),
-                     inlier_ray_num=torch.tensor(2.), angle_coverage=zero,
-                     occupied_bin_num=zero, bin_num=torch.tensor(180.))
-        model.ray_for_camera = Mock(return_value=(
-            torch.tensor([14., 14.]), torch.ones(2, dtype=torch.bool),
-            torch.zeros(2, 2), torch.zeros(2, 2), stats, torch.zeros(2, 2), torch.zeros(2, 2)))
-        output = model.localizaiton(query, query, depth, slice_ind)
+
+        def candidate(loc, heading, mask, rotation, **kwargs):
+            count = int(mask.sum())
+            stats = dict(inlier_ratio=torch.tensor(1.), valid_ray_num=torch.tensor(float(count)),
+                         inlier_ray_num=torch.tensor(float(count)), angle_coverage=zero,
+                         occupied_bin_num=zero, bin_num=torch.tensor(180.))
+            points = torch.zeros(count, 2)
+            return (torch.tensor([14., 14.]), torch.ones(count, dtype=torch.bool),
+                    points, points, stats, points, points)
+
+        model.ray_for_camera = Mock(side_effect=candidate)
+        output = model(query, query, slice_ind)
         self.assertEqual(output['status'], 'ok')
-        expected = torch.tensor([[False, True, False, False]]).expand(2, -1)
-        self.assertTrue(torch.equal(output['valid_mask'], expected))
+        self.assertTrue(output['valid_mask'].all())
+        self.assertEqual(int(output['valid_ray_num']), 8)
         self.assertEqual(model.ray_for_camera.call_args.kwargs['ang_thr'], 4.)
-        empty = model.localizaiton(query, query, torch.zeros_like(depth), slice_ind)
-        self.assertEqual(empty['status'], 'insufficient_valid_rays')
-        self.assertTrue(torch.isnan(empty['pd_cam_loc']).all())
-        self.assertEqual(model.ray_for_camera.call_count, 1)
-        nonfinite = model.localizaiton(query, query, torch.full_like(depth, float('nan')), slice_ind)
+
+        partially_invalid = slice_ind.clone()
+        partially_invalid[0, :, 0, 0] = float('nan')
+        filtered = model.localizaiton(query, query, partially_invalid)
+        self.assertEqual(int(filtered['valid_ray_num']), 7)
+        self.assertFalse(filtered['valid_mask'][0, 0])
+
+        nonfinite = model.localizaiton(query, query, torch.full_like(slice_ind, float('nan')))
         self.assertEqual(nonfinite['status'], 'insufficient_valid_rays')
         self.assertFalse(nonfinite['valid_mask'].any())
+        self.assertTrue(torch.isnan(nonfinite['pd_cam_loc']).all())
+        self.assertEqual(model.ray_for_camera.call_count, 2)
 
     def test_best_rotation_mask_and_stats_are_kept_together(self):
         model = small_model()
@@ -107,7 +118,7 @@ class InferenceTests(unittest.TestCase):
             return torch.tensor([angle, angle]), inliers, points[inliers], points[inliers], stats, points, points
 
         model.ray_for_camera = Mock(side_effect=candidate)
-        output = model.localizaiton(query, query, torch.ones(2, 1, 2, 2), torch.zeros(2, 2, 2, 2))
+        output = model.localizaiton(query, query, torch.zeros(2, 2, 2, 2))
         self.assertAlmostEqual(float(output['pred_yaw_deg']), -.5, places=5)
         self.assertEqual(int(output['inlier_msk'].sum()), 6)
         self.assertEqual(int(output['inlier_ray_num']), 6)
@@ -136,8 +147,7 @@ class InferenceTests(unittest.TestCase):
     def test_parallel_rays_report_failure(self):
         model = small_model()
         query = torch.ones(2, 3, 2, 2)
-        output = model.localizaiton(query, query, torch.ones(2, 1, 2, 2),
-                                    torch.zeros(2, 2, 2, 2))
+        output = model.localizaiton(query, query, torch.zeros(2, 2, 2, 2))
         self.assertEqual(output['status'], 'no_valid_intersection')
         self.assertTrue(torch.isnan(output['pd_cam_loc']).all())
 
@@ -173,6 +183,7 @@ class InferenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             write_fixture(root)
+            self.assertFalse((root / 'SanFrancisco/mono_depth').exists())
             (root / 'slice_file/SanFrancisco/orientation_rand.txt').unlink()
             args = parse_args(['--data_root', str(root), '--pretrain', 'unused.pth',
                                '--cities', 'SanFrancisco', '--known_orientation', '--ori_range', '0',
@@ -190,7 +201,7 @@ class InferenceTests(unittest.TestCase):
                 def __init__(self, *args, **kwargs):
                     super().__init__()
 
-                def localizaiton(self, query, reference, depth, slice_ind, is_rotate):
+                def localizaiton(self, query, reference, slice_ind, is_rotate):
                     return {'pd_cam_loc': torch.tensor([315., 315.]),
                             'pred_yaw_deg': torch.tensor(0.), 'status': 'ok',
                             **{key: torch.tensor(value) for key, value in {
@@ -203,6 +214,8 @@ class InferenceTests(unittest.TestCase):
                     patch('utils.checkpoint.load_pretrain', lambda model, path: model):
                 summary = evaluate(args)
             self.assertEqual(summary['mean_error_m'], 0.)
+            self.assertEqual(summary['valid_mask_policy'],
+                             'Finite viewing and matched satellite coordinates; no depth or GT-projected bounds.')
             self.assertEqual(summary['recall_1m_percent'], 100.)
             self.assertTrue((root / 'evaluation/summary.json').is_file())
             with (root / 'evaluation/results.txt').open() as f:
