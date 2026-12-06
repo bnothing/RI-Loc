@@ -52,10 +52,7 @@ The directory layout follows the research project: `model/`, `dataset/`,
 The localization call receives image features and slice coordinates. Inference
 does not require depth maps or ground-truth position/yaw. All matches with finite
 viewing and satellite coordinates form valid rays. Ground truth is used afterwards
-to compute errors. This differs from the research evaluation path, which used
-depth filtering and GT-projected satellite bounds. Scores must be re-evaluated
-under this depth-free, GT-free mask policy;
-they should not be assumed identical to earlier experiments.
+to compute errors.
 
 ## Environment
 
@@ -149,9 +146,19 @@ success-only statistics are also provided. Do not mix those with all-sample scor
 Run the focused checks with `python -m unittest discover -s tests -v`.
 
 ## Citation
-
-Citation information will be added after the paper is accepted.
-
+```bibtex
+@article{XIONG202755,
+title = {RI-Loc: Cross-view localization via fine-grained matching and robust ray intersection},
+journal = {ISPRS Journal of Photogrammetry and Remote Sensing},
+volume = {244},
+pages = {55-69},
+year = {2027},
+issn = {0924-2716},
+doi = {https://doi.org/10.1016/j.isprsjprs.2026.11.035},
+url = {https://www.sciencedirect.com/science/article/pii/S0924271626005915},
+author = {Mingtao Xiong and Yongjun Zhang and Dong Wei and Zhi Zheng and Yongxiang Yao and Mengxin Wang and Qiong Wu and Xuejun Huang and Panwang Xia and Yi Wan},
+}
+```
 ## License
 
 See `LICENSE` and `THIRD_PARTY_NOTICES.txt`. Copyright notices in bundled backbone
