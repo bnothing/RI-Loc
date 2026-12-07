@@ -117,7 +117,7 @@ Equivalent direct call:
 python evaluate.py --data_root /path/to/VIGOR \
     --pretrain /path/to/checkpoint_best.pth \
     --data_area crossarea --savename cross_dgloc_ori_45 \
-    --rotate --ori_range 45 --slice_num 2 \
+    --rotate --ori_range 45 --slice_num 4 \
     --ray_thr 4. --rot_search_range 5. --rot_search_step 0.5
 ```
 
@@ -125,11 +125,6 @@ For a short check append `--max_samples 5 --num_workers 0`. Evaluation processes
 one panorama at a time; `--feature_batch_size` controls the number of slice images
 sent through DINOv2 together. For north-aligned input use
 `--known_orientation --ori_range 0` instead of `--rotate`.
-
-Sampling uses `[-rot_search_range, +rot_search_range)`; a zero range samples only
-the predicted heading. The best candidate's heading and inlier mask are saved.
-Default angular coverage uses 2-degree bins over 360 degrees, as in the current
-research code. It is saved as a fraction in `[0,1]`, like the inlier ratio.
 
 Outputs go to `checkpoints/<savename>/` (or `--output_dir`):
 
