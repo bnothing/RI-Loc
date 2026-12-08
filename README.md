@@ -140,6 +140,10 @@ success-only statistics are also provided. Do not mix those with all-sample scor
 
 Run the focused checks with `python -m unittest discover -s tests -v`.
 
+## Contact
+
+For any questions, please feel free to contact Mingtao Xiong at [xiongmingtao@whu.edu.cn](mailto:xiongmingtao@whu.edu.cn).
+
 ## Citation
 ```bibtex
 @article{XIONG202755,
@@ -154,6 +158,7 @@ url = {https://www.sciencedirect.com/science/article/pii/S0924271626005915},
 author = {Mingtao Xiong and Yongjun Zhang and Dong Wei and Zhi Zheng and Yongxiang Yao and Mengxin Wang and Qiong Wu and Xuejun Huang and Panwang Xia and Yi Wan},
 }
 ```
+
 ## License
 
 See `LICENSE` and `THIRD_PARTY_NOTICES.txt`. Copyright notices in bundled backbone
